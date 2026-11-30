@@ -2,7 +2,17 @@
 
 All notable changes to `@homebridge/hap-client` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
-## v5.5.0 (Pending Release)
+## v5.5.1 (Pending Release)
+
+### Changed
+
+- feat: add the ios 27 camera services and characteristics (multi-tier rtp and webrtc stream management) from hap-nodejs 2.4
+
+### Homebridge Dependencies
+
+- `@homebridge/hap-nodejs` @ `v2.4.0-beta`
+
+## v5.5.0 (2026-11-27)
 
 ### Changed
 
