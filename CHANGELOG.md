@@ -7,6 +7,7 @@ All notable changes to `@homebridge/hap-client` will be documented in this file.
 ### Changed
 
 - feat: add ios 27 camera services and characteristics
+- chore(deps): dependency updates
 
 ### Homebridge Dependencies
 
