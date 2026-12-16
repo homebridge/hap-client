@@ -2,7 +2,7 @@
 
 All notable changes to `@homebridge/hap-client` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
-## v5.5.1 (Pending Release)
+## v5.6.0 (2026-12-16)
 
 ### Changed
 
