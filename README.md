@@ -99,7 +99,7 @@ hapClient.destroy() // stop everything and close the sockets
 - A write which the bridge refuses (the plugin's set handler failed, the value is read-only) rejects with a `HapCharacteristicError` too.
 - A write which the bridge accepts resolves, also when the read that follows it finds the accessory not responding: the characteristic then has that HAP status in `status`.
 - A write or snapshot request refused because of the pin rejects with an error which names the pin.
-- A read from a bridge which can not be reached is logged and resolves with `undefined`.
+- A read from a bridge which can not be reached resolves with `undefined`. It is logged as one warning per bridge, with the error code, until that bridge answers again; the line for each service is logged at debug level.
 
 ## Events
 

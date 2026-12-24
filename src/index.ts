@@ -28,6 +28,24 @@ function errorMessage(e: unknown): string {
     : String(e)
 }
 
+/**
+ * Why a bridge gave no answer to a request (an error code such as ECONNREFUSED
+ * when there is one), or undefined when the request failed for another reason.
+ * fetch rejects with a bare "fetch failed" and keeps the real error as its cause.
+ */
+function unreachableReason(e: unknown): string | undefined {
+  if (!(e instanceof Error)) {
+    return undefined
+  }
+  if (e.name === 'TimeoutError') {
+    return e.message
+  }
+  if (e instanceof TypeError && e.cause) {
+    return (e.cause as { code?: string }).code ?? errorMessage(e.cause)
+  }
+  return undefined
+}
+
 /** The HTTP status of a failed request, when the bridge answered with one. */
 function httpStatusOf(e: unknown): number | undefined {
   return e instanceof HapHttpError
@@ -133,6 +151,13 @@ export class HapClient extends EventEmitter<HapClientEvents> {
    * again, so a mismatch that returns is reported afresh.
    */
   private readonly pinRefusals = new Set<string>()
+  /**
+   * Bridges already reported as unreachable, by normalised username. Every
+   * service is read with its own request, so a bridge that restarts would
+   * otherwise log one line for each of them (homebridge-config-ui-x#3232).
+   * Cleared when the bridge answers a read again.
+   */
+  private readonly unreachableBridges = new Set<string>()
   /**
    * Every characteristic id of a service this client built, as its bridge lists them: the hidden
    * ones and those of an unknown type too, which `serviceCharacteristics` leaves out.
@@ -745,6 +770,7 @@ export class HapClient extends EventEmitter<HapClientEvents> {
       try {
         const resp: HapAccessoriesRespType = await this.fetchJson(`http://${instance.ipAddress}:${instance.port}/accessories`)
         instance.connectionFailedCount = 0
+        this.markReachable(instance)
         for (const accessory of resp.accessories) {
           accessory.instance = instance
         }
@@ -983,7 +1009,30 @@ export class HapClient extends EventEmitter<HapClientEvents> {
     return services.find(x => x.serviceName === serviceName)
   }
 
-  /** Resolves with nothing when the bridge could not be reached (the error is logged). */
+  /** Log a failed read: once per bridge when the bridge can not be reached, otherwise every time. */
+  private logReadFailure(service: ServiceType, e: unknown, message: string) {
+    this.debug(`[HapClient] +${e}`)
+    const reason = unreachableReason(e)
+    if (reason === undefined) {
+      this.error(`[HapClient] ${message}: ${errorMessage(e)}`)
+      return
+    }
+    this.debug(`[HapClient] ${message}: ${reason}`)
+    const { name, ipAddress, port, username } = service.instance
+    const key = HapClient.normaliseUsername(username)
+    if (!this.unreachableBridges.has(key)) {
+      this.unreachableBridges.add(key)
+      this.warn(`[HapClient] [${ipAddress}:${port} (${username})] Could not reach ${name} to read its accessories: ${reason}. `
+        + `This is normal while it restarts, and is not logged again until it answers.`)
+    }
+  }
+
+  /** The bridge answered a read, so report it afresh the next time it can not be reached. */
+  private markReachable(instance: HapInstance) {
+    this.unreachableBridges.delete(HapClient.normaliseUsername(instance.username))
+  }
+
+  /** Resolves with nothing when the bridge could not be reached (logged once per bridge until it answers). */
   async refreshServiceCharacteristics(service: ServiceType): Promise<ServiceType | undefined> {
     try {
       const iids: number[] = service.serviceCharacteristics.filter(c => c.canRead).map(c => c.iid)
@@ -993,6 +1042,7 @@ export class HapClient extends EventEmitter<HapClientEvents> {
 
       const url = `http://${service.instance.ipAddress}:${service.instance.port}/characteristics?id=${encodeURIComponent(iids.map(iid => `${service.aid}.${iid}`).join(','))}`
       const resp: HapCharacteristicRespType = await this.fetchJson(url)
+      this.markReachable(service.instance)
 
       let firstError: HapCharacteristicError | undefined
       resp.characteristics.forEach((c) => {
@@ -1018,13 +1068,12 @@ export class HapClient extends EventEmitter<HapClientEvents> {
       if (e instanceof HapCharacteristicError) {
         throw e
       }
-      this.debug(`[HapClient] +${e}`)
-      this.error(`[HapClient] Failed to refresh characteristics for ${service.serviceName}: ${errorMessage(e)}`)
+      this.logReadFailure(service, e, `Failed to refresh characteristics for ${service.serviceName}`)
       return undefined
     }
   }
 
-  /** Resolves with nothing when the bridge could not be reached (the error is logged), or did not answer for this characteristic. */
+  /** Resolves with nothing when the bridge could not be reached (logged once per bridge until it answers), or did not answer for this characteristic. */
   async getCharacteristic(service: ServiceType, iid: number): Promise<CharacteristicType | undefined> {
     try {
       const characteristicId = `${service.aid}.${iid}`
@@ -1036,6 +1085,7 @@ export class HapClient extends EventEmitter<HapClientEvents> {
         throw new HapHttpError(response)
       }
       const responseData = await response.text()
+      this.markReachable(service.instance)
       this.debugRawExchange(
         service.instance,
         `getValue(${characteristicId})`,
@@ -1067,8 +1117,7 @@ export class HapClient extends EventEmitter<HapClientEvents> {
       if (e instanceof HapCharacteristicError) {
         throw e
       }
-      this.debug(`[HapClient] +${e}`)
-      this.error(`[HapClient] Failed to get characteristic for ${service.serviceName} with iid ${iid}: ${errorMessage(e)}`)
+      this.logReadFailure(service, e, `Failed to get characteristic for ${service.serviceName} with iid ${iid}`)
       return undefined
     }
   }

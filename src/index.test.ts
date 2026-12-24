@@ -1132,6 +1132,72 @@ describe('hapClient refreshServiceCharacteristics - defensive entries', () => {
     await expect(hapClient.getCharacteristic(service, 10)).resolves.toMatchObject({ value: false, status: 0 })
   })
 
+  describe('when a bridge can not be reached', () => {
+    const refused = () => new TypeError('fetch failed', {
+      cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+    })
+    const answer = () => fetchResponse({
+      characteristics: [
+        { aid: 1, iid: 10, value: true },
+      ],
+    })
+    let warnSpy: ReturnType<typeof vi.spyOn>
+    let errorSpy: ReturnType<typeof vi.spyOn>
+
+    beforeEach(() => {
+      warnSpy = vi.spyOn(hapClient, 'warn').mockImplementation(() => {})
+      errorSpy = vi.spyOn(hapClient, 'error').mockImplementation(() => {})
+    })
+
+    it('warns once per bridge, with the error code, however many services fail', async () => {
+      const other = buildService() as any
+      other.instance.username = 'AA:BB:CC:DD:EE:00'
+      mockFetch.mockImplementation(async () => {
+        throw refused()
+      })
+      await Promise.all([
+        buildService(),
+        buildService(),
+        buildService(),
+        other,
+      ].map(s => hapClient.refreshServiceCharacteristics(s as any)))
+      await hapClient.getCharacteristic(buildService() as any, 10)
+
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+      expect(warnSpy.mock.calls[0][0]).toContain('ECONNREFUSED')
+      expect(errorSpy).not.toHaveBeenCalled()
+    })
+
+    it('warns again when the bridge answered in between', async () => {
+      const service = buildService() as any
+      mockFetch.mockRejectedValueOnce(refused())
+      await hapClient.refreshServiceCharacteristics(service)
+      mockFetch.mockResolvedValueOnce(answer())
+      await hapClient.refreshServiceCharacteristics(service)
+      mockFetch.mockRejectedValueOnce(refused())
+      await hapClient.refreshServiceCharacteristics(service)
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+    })
+
+    it('treats a timeout the same way', async () => {
+      mockFetch.mockImplementation(async () => {
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+      })
+      await hapClient.refreshServiceCharacteristics(buildService() as any)
+      await hapClient.refreshServiceCharacteristics(buildService() as any)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(errorSpy).not.toHaveBeenCalled()
+    })
+
+    it('still logs every other failure as an error', async () => {
+      mockFetch.mockImplementation(async () => ({ ok: false, status: 500, statusText: 'Internal Server Error' }) as any)
+      await hapClient.refreshServiceCharacteristics(buildService() as any)
+      await hapClient.refreshServiceCharacteristics(buildService() as any)
+      expect(errorSpy).toHaveBeenCalledTimes(2)
+      expect(warnSpy).not.toHaveBeenCalled()
+    })
+  })
+
   it('does not request write-only characteristics or send empty requests', async () => {
     const service = buildService() as any
     service.serviceCharacteristics.push({ ...service.serviceCharacteristics[0], iid: 11, canRead: false })

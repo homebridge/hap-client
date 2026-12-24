@@ -2,6 +2,12 @@
 
 All notable changes to `@homebridge/hap-client` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
+## v5.6.1 (Pending Release)
+
+### Changed
+
+- fix: log one warning per bridge which can not be reached, with the error code, instead of an error for each of its services
+
 ## v5.6.0 (2026-12-16)
 
 ### Changed
