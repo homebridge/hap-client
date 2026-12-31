@@ -56,8 +56,7 @@ client.once('discovery-ended', async () => {
 
     const target = services.find(service =>
       service.serviceName === 'Fault Tamper Test Sensor'
-      && service.instance.username.toUpperCase() === '69:62:B7:AE:38:D4',
-    )
+      && service.instance.username.toUpperCase() === '69:62:B7:AE:38:D4')
     if (!target) {
       throw new Error('Fault Tamper Test Sensor was not found on bridge 69:62:B7:AE:38:D4.')
     }

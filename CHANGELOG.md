@@ -7,6 +7,11 @@ All notable changes to `@homebridge/hap-client` will be documented in this file.
 ### Changed
 
 - fix: log one warning per bridge which can not be reached, with the error code, instead of an error for each of its services
+- chore(deps): dependency updates
+
+### Homebridge Dependencies
+
+- `@homebridge/hap-nodejs` @ `v2.4.1-beta`
 
 ## v5.6.0 (2026-12-16)
 

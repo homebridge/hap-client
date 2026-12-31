@@ -62,8 +62,7 @@ client.once('discovery-ended', async () => {
           } catch (error) {
             console.warn(`Could not refresh ${service.serviceName} / ${characteristic.type}:`, error)
           }
-        }),
-    ))
+        })))
 
     // A HAP accessory is returned as one ServiceType per service. Services with
     // the same bridge username and aid belong to this single accessory.

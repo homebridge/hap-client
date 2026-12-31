@@ -350,8 +350,7 @@ export class HapMonitor extends EventEmitter<HapMonitorEvents> {
                     // characteristic before rejecting. Preserve it and still
                     // deliver the service update.
                   }
-                }),
-            )).then(emitUpdate)
+                }))).then(emitUpdate)
           } else {
             emitUpdate()
           }
